@@ -77,6 +77,10 @@
     <div class="view" id="view-pos">
       <h1>Punto de venta</h1>
       <p class="subtitle">Elige el producto o servicio</p>
+      <div id="pos-aviso-tasa" role="status" style="display:none;align-items:center;flex-wrap:wrap;gap:10px;background:var(--amber-50);border:1px solid var(--amber-600);border-radius:var(--radius);padding:11px 14px;margin-bottom:14px;font-size:13px;line-height:1.45">
+        <span id="pos-aviso-tasa-txt" style="flex:1;min-width:200px"></span>
+        <button class="ghost" onclick="ponerTasaAMano()">Poner la tasa a mano</button>
+      </div>
       <div class="seg" id="pos-seg">
         <button id="pos-seg-contado" class="on" onclick="cambiarModoCobro(false)">De contado</button>
         <button id="pos-seg-credito" onclick="cambiarModoCobro(true)">A crédito</button>

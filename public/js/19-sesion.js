@@ -31,7 +31,7 @@ async function iniciar(){
   }
   loadAll();
   cargarTasaBcv();
-  setInterval(refrescarDatos, 20000);
-  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) refrescarDatos(); });
+  setInterval(()=>{ refrescarDatos(); revisarTasa(); }, 20000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ refrescarDatos(); revisarTasa(); } });
 }
 

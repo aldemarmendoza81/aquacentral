@@ -67,41 +67,92 @@ function fmtUsd(n){
 // Trae la tasa BCV del día. Si el negocio ya la ajustó a mano hoy, respeta ese
 // valor y no lo pisa con la API — antes se sobreescribía siempre, por eso la
 // tasa manual "no se guardaba" en la práctica.
+let tasaConsultada = false;  // true cuando terminó la primera consulta
+let tasaUltimaConsulta = 0;  // momento del último intento
+let tasaCambiosManuales = 0; // sube cada vez que el negocio fija la tasa a mano
 async function cargarTasaBcv(){
+  await obtenerTasaBcv();
+  renderAll();
+}
+async function obtenerTasaBcv(){
+  const manualesAntes = tasaCambiosManuales;
+  tasaUltimaConsulta = Date.now();
   let puedeGuardar = !!TENANT_ID;
+  let cache = null;
   if(TENANT_ID){
-    let cache = null;
     // Si no se pudo leer, puede haber una tasa manual guardada: no se pisa.
     try{ cache = await leerValor(tk('tasa_bcv_cache')); }catch(e){ puedeGuardar = false; }
     if(cache && cache.valor && cache.manual && cache.fecha === hoyISO()){
       TASA_BCV = cache.valor;
       TASA_BCV_ES_MANUAL = true;
       TASA_BCV_FECHA = cache.fecha;
-      renderAll();
+      tasaConsultada = true;
       return;
     }
   }
   try{
-    const r = await fetch('https://ve.dolarapi.com/v1/dolares/oficial');
+    const limite = window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(15000) } : {};
+    const r = await fetch('https://ve.dolarapi.com/v1/dolares/oficial', limite);
     const data = await r.json();
-    if(data && data.promedio){
+    if(!data || !data.promedio) throw new Error('La respuesta no trae la tasa');
+    // Si la fijaron a mano mientras se consultaba, manda la del negocio.
+    if(manualesAntes === tasaCambiosManuales){
       TASA_BCV = data.promedio;
       TASA_BCV_ES_MANUAL = false;
       TASA_BCV_FECHA = hoyISO();
-      if(puedeGuardar) await save(tk('tasa_bcv_cache'), { valor: TASA_BCV, fecha: TASA_BCV_FECHA, manual:false });
+      const yaGuardada = cache && !cache.manual && cache.valor === TASA_BCV && cache.fecha === TASA_BCV_FECHA;
+      if(puedeGuardar && !yaGuardada) await save(tk('tasa_bcv_cache'), { valor: TASA_BCV, fecha: TASA_BCV_FECHA, manual:false });
     }
   }catch(e){
     console.error('No se pudo obtener la tasa BCV', e);
     if(TENANT_ID){
       const cache = await safeGet(tk('tasa_bcv_cache'));
-      if(cache && cache.valor){
+      if(cache && cache.valor && manualesAntes === tasaCambiosManuales){
         TASA_BCV = cache.valor;
         TASA_BCV_ES_MANUAL = !!cache.manual;
         TASA_BCV_FECHA = cache.fecha || null;
       }
     }
   }
-  renderAll();
+  tasaConsultada = true;
+}
+// Mantiene la tasa al día en los negocios que nunca cierran la app. Consulta al
+// cambiar el día y cada hora (tras la medianoche el servicio puede tardar en
+// publicar la nueva). Si la de hoy no se consigue, reintenta cada 2 minutos.
+let tasaRevisando = false, tasaPorMostrar = false;
+async function revisarTasa(){
+  if(!TENANT_ID || !datosCargados || !tasaConsultada || tasaRevisando) return;
+  renderAvisoTasa();
+  // Redibujar borraría lo que alguien esté escribiendo: se espera a que termine.
+  if(usuarioOcupado() || document.getElementById('view-admin').classList.contains('active')) return;
+  if(tasaPorMostrar){ tasaPorMostrar = false; renderAll(); }
+  const espera = TASA_BCV_FECHA === hoyISO() ? 3600000 : 120000;
+  if(Date.now() - tasaUltimaConsulta < espera) return;
+  tasaRevisando = true;
+  try{
+    const antes = TASA_BCV + '|' + TASA_BCV_FECHA + '|' + TASA_BCV_ES_MANUAL;
+    await obtenerTasaBcv();
+    if(antes !== TASA_BCV + '|' + TASA_BCV_FECHA + '|' + TASA_BCV_ES_MANUAL){
+      if(document.getElementById('pos-total') && posOperacion) actualizarTotalPos();
+      if(usuarioOcupado()) tasaPorMostrar = true; else renderAll();
+    }
+    renderAvisoTasa();
+  }finally{ tasaRevisando = false; }
+}
+// Aviso en el punto de venta cuando se está cobrando con una tasa que no es la de hoy.
+function renderAvisoTasa(){
+  const el = document.getElementById('pos-aviso-tasa');
+  if(!el) return;
+  const alDia = TASA_BCV && TASA_BCV_FECHA === hoyISO();
+  if(!tasaConsultada || alDia){ el.style.display = 'none'; return; }
+  const texto = TASA_BCV
+    ? 'Estás cobrando con la tasa del ' + (TASA_BCV_FECHA ? fmtFechaLic(TASA_BCV_FECHA) : 'último día guardado') + ' (Bs ' + TASA_BCV.toLocaleString('es-VE') + '). No se pudo obtener la de hoy.'
+    : 'No hay tasa del dólar. Sin ella no se puede cobrar.';
+  document.getElementById('pos-aviso-tasa-txt').textContent = texto;
+  el.style.display = 'flex';
+}
+function ponerTasaAMano(){
+  requiereAdmin(()=>{ irAVista('admin'); document.getElementById('pr-tasa-manual').focus(); });
 }
 // El negocio fija la tasa de hoy a mano (respaldo cuando la API falla, o para
 // corregirla si sale distinta a la que él está usando para cobrar).
@@ -109,6 +160,7 @@ async function guardarTasaManual(){
   const input = document.getElementById('pr-tasa-manual');
   const valor = Number(input && input.value);
   if(!valor || valor <= 0){ showToast('Escribe una tasa válida'); return; }
+  tasaCambiosManuales++;
   TASA_BCV = valor;
   TASA_BCV_ES_MANUAL = true;
   TASA_BCV_FECHA = hoyISO();

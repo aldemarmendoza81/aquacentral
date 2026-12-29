@@ -103,11 +103,15 @@ async function eliminarRegistro(key, id){
 // Relee las colecciones cada cierto tiempo para que el dueño vea lo que
 // registra el empleado sin tener que recargar la página.
 let refrescando = false;
+// Hay una ventana abierta o alguien está escribiendo.
+function usuarioOcupado(){
+  if(document.querySelector('.modal-overlay.show')) return true;
+  const act = document.activeElement;
+  return !!(act && ['INPUT','SELECT','TEXTAREA'].includes(act.tagName));
+}
 async function refrescarDatos(){
   if(refrescando || guardandoAhora || !TENANT_ID || !datosCargados) return;
-  if(document.querySelector('.modal-overlay.show')) return;
-  const act = document.activeElement;
-  if(act && ['INPUT','SELECT','TEXTAREA'].includes(act.tagName)) return;
+  if(usuarioOcupado()) return;
   refrescando = true;
   try{
     const keys = ['clientes','ventas','encargos','mov_inventario','catalogo','gastos','pagos_credito'].map(tk);

@@ -14,6 +14,7 @@ function filtrarPosCategoria(cat){ posCategoria = cat; renderPosTiles(); }
 function renderPosTiles(){
   const cont = document.getElementById('pos-tiles');
   if(!cont) return;
+  renderAvisoTasa();
   const segC = document.getElementById('pos-seg-contado'), segK = document.getElementById('pos-seg-credito');
   if(segC) segC.className = posEsCredito ? '' : 'on';
   if(segK) segK.className = posEsCredito ? 'on credito' : '';
