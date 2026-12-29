@@ -36,7 +36,7 @@ function irAVista(vista){
   renderAll();
 }
 function requiereAdmin(accion){
-  if(adminUnlocked){ accion(); return; }
+  if(adminUnlocked){ cerrarMenu(); accion(); return; }
   accionPendiente = accion;
   vistaPendiente = null;
   cerrarMenu();

@@ -44,7 +44,7 @@
     <div id="admin-status" style="font-size:11px;color:var(--text-3);padding:0 8px 10px"></div>
     <div id="negocio-status" style="font-size:11px;color:var(--text-3);padding:0 8px 10px"></div>
     <button class="ghost" style="width:100%;font-size:12px;color:var(--text-2);margin-bottom:8px" onclick="copiarCodigoNegocio()">📋 Copiar código de negocio</button>
-    <button class="ghost" style="width:100%;font-size:12px;color:var(--text-2);margin-bottom:8px" onclick="pedirBorrarDatos()">Borrar datos de prueba</button>
+    <button class="ghost" style="width:100%;font-size:12px;color:var(--text-2);margin-bottom:8px" onclick="pedirBorrarDatos()">Borrar todos los datos</button>
     <button class="ghost" style="width:100%;font-size:12px;color:var(--text-2)" onclick="cerrarSesionNegocio()">Cerrar sesión</button>
   </div>
 
@@ -368,6 +368,19 @@
     <div class="modal-actions">
       <button class="ghost" onclick="closeModal('modal-pin')">Cancelar</button>
       <button class="primary" onclick="verificarPin()">Entrar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-borrar">
+  <div class="modal">
+    <h3>Borrar todos los datos</h3>
+    <p style="font-size:13px;color:var(--text);margin:-8px 0 10px;line-height:1.5">Se borran <strong>clientes, ventas, créditos, botellones, inventario y gastos</strong> de este negocio, en todos los dispositivos. No se puede deshacer.</p>
+    <p style="font-size:12.5px;color:var(--text-2);margin:0 0 14px;line-height:1.5">Se conservan el catálogo, los precios y las claves. Antes de borrar se descarga un respaldo en CSV.</p>
+    <div class="field"><label class="field-label" for="borrar-confirmar">Para confirmar, escribe BORRAR</label><input type="text" id="borrar-confirmar" autocomplete="off" autocapitalize="characters" spellcheck="false" oninput="revisarTextoBorrar()"></div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('modal-borrar')">Cancelar</button>
+      <button class="peligro" id="borrar-btn" onclick="borrarTodosLosDatos()" disabled>Borrar todo</button>
     </div>
   </div>
 </div>

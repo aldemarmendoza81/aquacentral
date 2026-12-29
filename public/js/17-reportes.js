@@ -320,7 +320,8 @@ function renderDetalleMes(idx){
 }
 
 // Respaldo real: descarga TODO el historial en un archivo que se abre en Excel.
-function descargarRespaldoCSV(){
+// completo: agrega la lista de clientes y los botellones en planta (antes de borrar todo).
+function descargarRespaldoCSV(completo){
   const filas = [['tipo','fecha_hora','dia','cliente','concepto','cantidad','monto_bs','tasa_bcv','monto_usd','estado']];
   const num = n => (Math.round(Number(n||0)*100)/100).toString().replace('.',',');
   ventas.forEach(v=>filas.push(['Venta', v.fecha, diaDe(v), nombreClienteSeguro(v.clienteId), etiquetaOp(v.operacion),
@@ -332,12 +333,19 @@ function descargarRespaldoCSV(){
   movInv.forEach(m=>filas.push(['Inventario', m.fecha, diaDe(m), '',
     nombreProducto(m.prod) + ' — ' + etiquetaMov(m.tipo) + (m.nota?' ('+m.nota+')':''),
     (signoMov(m.tipo)>0?'+':'-') + (Number(m.cantidad)||0), '', '', '', signoMov(m.tipo)>0?'Entrada':'Salida']));
+  if(completo){
+    clientes.forEach(c=>filas.push(['Cliente', c.creado||'', c.creado ? diaDe({fecha:c.creado}) : '', c.nombre,
+      [c.telefono, c.tipo, c.formaPago, c.cicloPago].filter(Boolean).join(' — '), '', '', '', '', 'Registrado']));
+    encargos.forEach(e=>filas.push(['Botellones en planta', e.fecha, diaDe(e), nombreClienteSeguro(e.clienteId),
+      servicioEncargo(e.servicio).label + (e.nota?' ('+e.nota+')':''), e.cantidad, '', '', '', e.listos + ' listos, ' + e.entregados + ' entregados']));
+  }
   filas.sort((a,b)=> a[0]==='tipo' ? -1 : (b[0]==='tipo' ? 1 : String(a[1]).localeCompare(String(b[1]))));
   const csv = filas.map(f=>f.map(c=>'"' + String(c==null?'':c).replace(/"/g,'""') + '"').join(';')).join('\n');
   const blob = new Blob(['\ufeff' + csv], {type:'text/csv;charset=utf-8;'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'aquacentral_respaldo_' + hoyISO() + '.csv';
+  const hora = new Date().toTimeString().slice(0,5).replace(':','');
+  a.download = completo ? 'aquacentral_antes_de_borrar_' + hoyISO() + '_' + hora + '.csv' : 'aquacentral_respaldo_' + hoyISO() + '.csv';
   document.body.appendChild(a); a.click();
   setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   showToast('Respaldo descargado');

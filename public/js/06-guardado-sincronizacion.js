@@ -142,18 +142,57 @@ function seedClientes(){
   ];
 }
 
-// Borra TODO lo del negocio, así que exige la clave de administrador.
-function pedirBorrarDatos(){ requiereAdmin(resetAll); }
-async function resetAll(){
-  if(!confirm('Esto borrará TODOS los datos de este negocio: clientes, ventas, créditos, botellones, inventario y gastos. No se puede deshacer. ¿Continuar?')) return;
-  clientes=seedClientes(); ventas=[]; encargos=[]; movHielo=[]; movBotellones=[]; gastos=[]; pagosCredito=[]; movInv=[];
-  await Promise.all([
-    save(tk('clientes'),clientes), save(tk('ventas'),ventas), save(tk('encargos'),encargos),
-    save(tk('mov_hielo'),movHielo), save(tk('mov_botellones'),movBotellones), save(tk('gastos'),gastos),
-    save(tk('pagos_credito'),pagosCredito), save(tk('mov_inventario'),movInv)
-  ]);
-  clienteSeleccionado=null;
-  renderAll();
-  showToast('Datos reiniciados');
+// Borra TODO lo del negocio: exige la clave de administrador, escribir BORRAR y
+// deja antes un respaldo completo en el dispositivo.
+function pedirBorrarDatos(){
+  requiereAdmin(()=>{
+    document.getElementById('borrar-confirmar').value = '';
+    revisarTextoBorrar();
+    openModal('modal-borrar');
+    document.getElementById('borrar-confirmar').focus();
+  });
+}
+function textoBorrarCorrecto(){
+  return document.getElementById('borrar-confirmar').value.trim().toUpperCase() === 'BORRAR';
+}
+function revisarTextoBorrar(){
+  document.getElementById('borrar-btn').disabled = !textoBorrarCorrecto();
+}
+let borrandoDatos = false;
+async function borrarTodosLosDatos(){
+  if(borrandoDatos || !textoBorrarCorrecto()) return;
+  borrandoDatos = true;
+  guardandoAhora = true;
+  const btn = document.getElementById('borrar-btn');
+  btn.disabled = true; btn.textContent = 'Borrando...';
+  let respaldado = false;
+  try{
+    // El respaldo sale de lo que hay en la base ahora mismo, no de la pantalla:
+    // otro dispositivo pudo registrar algo. Si no se puede leer, no se borra.
+    const r = await leerTodo(['clientes','ventas','encargos','mov_inventario','gastos','pagos_credito'].map(tk));
+    clientes = r[0]||[]; ventas = r[1]||[]; encargos = r[2]||[]; movInv = r[3]||[]; gastos = r[4]||[]; pagosCredito = r[5]||[];
+    descargarRespaldoCSV(true);
+    respaldado = true;
+    for(const col of ['ventas','encargos','mov_hielo','mov_botellones','gastos','pagos_credito','mov_inventario','clientes']){
+      const { error } = await db.from('app_data').upsert({ key: tk(col), value: [], owner_id: TENANT_ID, updated_at: new Date().toISOString() });
+      if(error) throw error;
+    }
+    clientes=[]; ventas=[]; encargos=[]; movHielo=[]; movBotellones=[]; gastos=[]; pagosCredito=[]; movInv=[];
+    clienteSeleccionado = null;
+    closeModal('modal-borrar');
+    renderAll();
+    showToast('Datos borrados. El respaldo quedó en tus descargas');
+  }catch(e){
+    console.error('Error borrando los datos', e);
+    closeModal('modal-borrar');
+    alert(respaldado
+      ? 'Se cortó la conexión y el borrado quedó incompleto. El respaldo ya está en tus descargas. Vuelve a intentarlo.'
+      : 'No se pudo conectar, así que no se borró nada. Intenta de nuevo.');
+    location.reload();
+  }finally{
+    borrandoDatos = false;
+    guardandoAhora = false;
+    btn.textContent = 'Borrar todo';
+  }
 }
 
