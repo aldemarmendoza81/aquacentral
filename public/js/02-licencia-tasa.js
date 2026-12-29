@@ -1,0 +1,130 @@
+// ---------- Cuenta del negocio (login) + licencia ----------
+// La cuenta con la que el negocio inicia sesión ES su identidad: TENANT_ID es
+// el id de esa cuenta (auth.uid()), así que es la misma en cualquier dispositivo
+// donde ese negocio inicie sesión, y coincide con el owner_id que exige Row
+// Level Security en Supabase.
+const WHATSAPP_PROVEEDOR = '584125193973';
+let TENANT_ID = null;       // id de la cuenta del negocio (auth.uid())
+let CUENTA_USUARIO = null;  // nombre de usuario visible (sin el dominio falso)
+let CUENTA_CREADA = null;   // fecha de creación de la cuenta
+let licenciaActiva = false;
+let LIC_VENCE = null;       // fecha de vencimiento de la licencia (null = sin vencimiento)
+let DIAS_PRUEBA = 0;        // días de prueba restantes, calculados en el servidor
+// La licencia se decide en Supabase (tabla licencias + función estado_licencia).
+// El navegador solo consulta; no puede activarse solo, y la base de datos
+// bloquea el guardado si la prueba venció y no hay licencia vigente.
+async function cargarEstadoLicencia(){
+  try{
+    const { data, error } = await db.rpc('estado_licencia');
+    if(error) throw error;
+    licenciaActiva = !!(data && data.licencia_activa);
+    LIC_VENCE = data ? data.vence : null;
+    DIAS_PRUEBA = data ? (data.dias_prueba_restantes||0) : 0;
+  }catch(e){
+    console.error('No se pudo consultar la licencia', e);
+    licenciaActiva = false;
+    const dias = CUENTA_CREADA ? Math.floor((Date.now() - new Date(CUENTA_CREADA).getTime()) / 86400000) : 0;
+    DIAS_PRUEBA = Math.max(15 - dias, 0);
+  }
+  return licenciaActiva;
+}
+function linkWhatsappLicencia(){
+  const msg = `Hola, quiero activar la licencia de AquaCentral. Mi usuario es: ${CUENTA_USUARIO||''}`;
+  return `https://wa.me/${WHATSAPP_PROVEEDOR}?text=${encodeURIComponent(msg)}`;
+}
+function fmtFechaLic(f){
+  try{ return new Date(f+'T00:00:00').toLocaleDateString('es-VE'); }catch(e){ return f; }
+}
+function tk(key){ return TENANT_ID + '::' + key; }
+// Fechas SIEMPRE en hora local del negocio. Antes se usaba toISOString() (UTC):
+// en Venezuela (UTC-4) toda venta hecha después de las 8:00 pm caía en el día
+// siguiente y desaparecía del "reporte de hoy".
+function fechaISO(d){
+  const x = (d instanceof Date) ? d : new Date(d);
+  return new Date(x.getTime() - x.getTimezoneOffset()*60000).toISOString().slice(0,10);
+}
+function hoyISO(){ return fechaISO(new Date()); }
+// Día calendario de un registro, sirva su fecha como 'YYYY-MM-DD' o como ISO completo.
+function diaDe(reg){
+  const f = reg && reg.fecha;
+  if(typeof f === 'string' && f.length === 10) return f;
+  return f ? fechaISO(f) : '';
+}
+function fmtBs(n){ return 'Bs ' + Number(n||0).toLocaleString('es-VE',{maximumFractionDigits:0}); }
+function precioBsOp(op){ return (PRECIOS[op]||0) * (TASA_BCV||0); }
+function fmtUsd(n){
+  if(!TASA_BCV) return '';
+  const usd = Number(n||0)/TASA_BCV;
+  return ' <span style="color:var(--text-3);font-weight:400;font-size:0.75em">($' + usd.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) + ')</span>';
+}
+// Trae la tasa BCV del día. Si el negocio ya la ajustó a mano hoy, respeta ese
+// valor y no lo pisa con la API — antes se sobreescribía siempre, por eso la
+// tasa manual "no se guardaba" en la práctica.
+async function cargarTasaBcv(){
+  if(TENANT_ID){
+    const cache = await safeGet(tk('tasa_bcv_cache'));
+    if(cache && cache.valor && cache.manual && cache.fecha === hoyISO()){
+      TASA_BCV = cache.valor;
+      TASA_BCV_ES_MANUAL = true;
+      TASA_BCV_FECHA = cache.fecha;
+      renderAll();
+      return;
+    }
+  }
+  try{
+    const r = await fetch('https://ve.dolarapi.com/v1/dolares/oficial');
+    const data = await r.json();
+    if(data && data.promedio){
+      TASA_BCV = data.promedio;
+      TASA_BCV_ES_MANUAL = false;
+      TASA_BCV_FECHA = hoyISO();
+      if(TENANT_ID) await save(tk('tasa_bcv_cache'), { valor: TASA_BCV, fecha: TASA_BCV_FECHA, manual:false });
+    }
+  }catch(e){
+    console.error('No se pudo obtener la tasa BCV', e);
+    if(TENANT_ID){
+      const cache = await safeGet(tk('tasa_bcv_cache'));
+      if(cache && cache.valor){
+        TASA_BCV = cache.valor;
+        TASA_BCV_ES_MANUAL = !!cache.manual;
+        TASA_BCV_FECHA = cache.fecha || null;
+      }
+    }
+  }
+  renderAll();
+}
+// El negocio fija la tasa de hoy a mano (respaldo cuando la API falla, o para
+// corregirla si sale distinta a la que él está usando para cobrar).
+async function guardarTasaManual(){
+  const input = document.getElementById('pr-tasa-manual');
+  const valor = Number(input && input.value);
+  if(!valor || valor <= 0){ showToast('Escribe una tasa válida'); return; }
+  TASA_BCV = valor;
+  TASA_BCV_ES_MANUAL = true;
+  TASA_BCV_FECHA = hoyISO();
+  await save(tk('tasa_bcv_cache'), { valor, fecha: TASA_BCV_FECHA, manual:true });
+  if(input) input.value = '';
+  showToast('Tasa guardada: Bs ' + valor.toLocaleString('es-VE') + ' por dólar');
+  renderAll();
+}
+function showToast(msg){
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2200);
+}
+
+function mostrarPantallaBloqueo(){
+  document.body.innerHTML = `
+  <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f8fafc;font-family:Inter,sans-serif;padding:20px">
+    <div style="max-width:420px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:32px;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.06)">
+      <div style="width:56px;height:56px;border-radius:14px;background:#2563eb;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;margin:0 auto 16px">AC</div>
+      <h2 style="margin:0 0 8px;font-size:20px;color:#0f172a">${LIC_VENCE ? 'Tu licencia venció' : 'Tu prueba de 15 días terminó'}</h2>
+      <p style="color:#64748b;font-size:14px;margin:0 0 20px">Tus datos están guardados. Para seguir usando AquaCentral, escríbele a tu proveedor y activará tu cuenta.</p>
+      <p style="font-size:12px;color:#94a3b8;margin:0 0 4px">Tu usuario:</p>
+      <div style="font-family:monospace;font-size:15px;font-weight:700;background:#f1f5f9;padding:10px;border-radius:8px;margin-bottom:20px;color:#334155">${CUENTA_USUARIO||'—'}</div>
+      <a href="${linkWhatsappLicencia()}" target="_blank" rel="noopener" style="display:block;width:100%;box-sizing:border-box;padding:12px;background:#16a34a;color:#fff;border-radius:8px;font-weight:600;font-size:14px;text-decoration:none;margin-bottom:10px">Pedir activación por WhatsApp</a>
+      <button onclick="location.reload()" style="width:100%;padding:12px;background:#fff;color:#2563eb;border:1px solid #2563eb;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer">Ya me activaron — entrar</button>
+      <p style="font-size:12px;color:#94a3b8;margin-top:14px"><a href="javascript:void(0)" onclick="cerrarSesionNegocio()" style="color:#94a3b8">Cerrar sesión</a></p>
+    </div>
+  </div>`;
+}
+

@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AquaCentral</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="css/01-base.css">
+<link rel="stylesheet" href="css/02-pos-inventario-reportes.css">
+<link rel="stylesheet" href="css/03-telefono-impresion.css">
+<link rel="stylesheet" href="css/04-voz.css">
+</head>
+<body>
+<div id="topbar" class="no-print">
+  <button class="hb" onclick="alternarMenu()" aria-label="Menú"><span></span><span></span><span></span></button>
+  <div class="tb-t">AquaCentral</div>
+  <div class="tb-v" id="topbar-vista">Inicio</div>
+</div>
+<div id="menu-backdrop" class="no-print" onclick="cerrarMenu()"></div>
+<div id="app">
+
+  <div id="sidebar">
+    <div class="brand">
+      <div class="brand-mark">AC</div>
+      <div>
+        <div class="brand-name">AquaCentral</div>
+        <div class="brand-sub">Agua y hielo</div>
+      </div>
+    </div>
+    <nav>
+      <button data-view="inicio" class="active"><span class="dot"></span>Inicio</button>
+      <button data-view="pos"><span class="dot"></span>Punto de venta</button>
+      <button data-view="clientes"><span class="dot"></span>Clientes</button>
+      <button data-view="creditos"><span class="dot"></span>Créditos</button>
+      <button data-view="encargos"><span class="dot"></span>Botellones en planta</button>
+      <button data-view="inventario"><span class="dot"></span>Inventario<span class="lock-badge">🔒</span></button>
+      <button data-view="gastos"><span class="dot"></span>Gastos</button>
+      <button data-view="reportes"><span class="dot"></span>Reportes</button>
+      <button data-view="admin"><span class="dot"></span>Administrador<span class="lock-badge">🔒</span></button>
+    </nav>
+    <div class="divider"></div>
+    <div id="admin-status" style="font-size:11px;color:var(--text-3);padding:0 8px 10px"></div>
+    <div id="negocio-status" style="font-size:11px;color:var(--text-3);padding:0 8px 10px"></div>
+    <button class="ghost" style="width:100%;font-size:12px;color:var(--text-2);margin-bottom:8px" onclick="copiarCodigoNegocio()">📋 Copiar código de negocio</button>
+    <button class="ghost" style="width:100%;font-size:12px;color:var(--text-2);margin-bottom:8px" onclick="resetAll()">Borrar datos de prueba</button>
+    <button class="ghost" style="width:100%;font-size:12px;color:var(--text-2)" onclick="cerrarSesionNegocio()">Cerrar sesión</button>
+  </div>
+
+  <div id="main">
+
+    <!-- INICIO -->
+    <div class="view active" id="view-inicio">
+      <h1>Buen día</h1>
+      <p class="subtitle" id="fecha-hoy"></p>
+      <div class="grid grid-4" style="margin-bottom:18px" id="dash-stats"></div>
+      <div class="two-col">
+        <div class="card">
+          <p class="section-title">Últimas operaciones</p>
+          <table id="dash-ventas"><thead><tr><th>Cliente</th><th>Tipo</th><th style="text-align:right">Total</th></tr></thead><tbody></tbody></table>
+        </div>
+        <div class="card">
+          <p class="section-title">Botellones de clientes en planta</p>
+          <div class="grid grid-2">
+            <div class="mini-stat" style="background:var(--amber-50)"><div class="v" id="dash-por-procesar" style="color:var(--amber-600)">–</div><div class="l" style="color:var(--amber-600)">Por llenar o desinfectar</div></div>
+            <div class="mini-stat" style="background:var(--blue-50)"><div class="v" id="dash-por-entregar" style="color:var(--blue-700)">–</div><div class="l" style="color:var(--blue-700)">Listos por entregar</div></div>
+          </div>
+          <div class="divider"></div>
+          <p class="section-title">Existencias</p>
+          <div class="grid grid-2" id="dash-existencias" style="max-height:260px;overflow:auto"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PUNTO DE VENTA -->
+    <div class="view" id="view-pos">
+      <h1>Punto de venta</h1>
+      <p class="subtitle">Elige el producto o servicio</p>
+      <div class="seg" id="pos-seg">
+        <button id="pos-seg-contado" class="on" onclick="cambiarModoCobro(false)">De contado</button>
+        <button id="pos-seg-credito" onclick="cambiarModoCobro(true)">A crédito</button>
+      </div>
+      <input type="text" id="pos-buscar" placeholder="Buscar producto..." style="max-width:280px;margin-bottom:12px" oninput="renderPosTiles()">
+      <div class="chips" id="pos-chips"></div>
+      <div class="pos-tiles" id="pos-tiles"></div>
+      <div class="card" id="pos-form-wrap" style="display:none;max-width:420px"></div>
+    </div>
+
+    <!-- CLIENTES -->
+    <div class="view" id="view-clientes">
+      <h1>Clientes</h1>
+      <p class="subtitle">Historial de compras, deudas y botellones en planta</p>
+      <div class="two-col">
+        <div class="card">
+          <div class="top-actions">
+            <input type="text" id="cliente-buscar" placeholder="Buscar cliente" style="max-width:180px" oninput="renderClientesList()">
+            <button class="primary" onclick="abrirModalNuevoCliente()">+ Cliente</button>
+          </div>
+          <div id="clientes-list"></div>
+        </div>
+        <div class="card" id="cliente-detalle">
+          <div class="empty">Selecciona un cliente para ver su ficha</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CREDITOS -->
+    <div class="view" id="view-creditos">
+      <h1>Créditos</h1>
+      <p class="subtitle">Cuentas por cobrar de clientes que pagan por ciclo</p>
+      <div class="grid grid-3" style="margin-bottom:18px" id="creditos-stats"></div>
+      <div class="two-col">
+        <div class="card">
+          <p class="section-title">Registrar pago recibido</p>
+          <div class="field"><label class="field-label">Cliente a crédito</label><select id="cred-cliente"></select></div>
+          <div class="field"><label class="field-label">Monto recibido (Bs)</label><input type="number" id="cred-monto" min="0" placeholder="0"></div>
+          <button class="primary" style="width:100%" onclick="registrarPagoCredito()">Registrar pago</button>
+        </div>
+        <div class="card">
+          <p class="section-title">Clientes a crédito</p>
+          <table id="creditos-tabla"><thead><tr><th>Cliente</th><th>Ciclo</th><th style="text-align:right">Saldo</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTELLONES EN PLANTA -->
+    <div class="view" id="view-encargos">
+      <h1>Botellones en planta</h1>
+      <p class="subtitle">Botellones que el cliente dejó para llenar o desinfectar y todavía no se ha llevado</p>
+      <div class="grid grid-3" style="margin-bottom:18px" id="encargos-stats"></div>
+      <div class="two-col">
+        <div class="card">
+          <p class="section-title">Recibir botellones</p>
+          <div class="field"><label class="field-label">Cliente</label><select id="enc-cliente"></select></div>
+          <div class="field"><label class="field-label">Servicio</label>
+            <select id="enc-servicio" onchange="actualizarNotaPrecioEncargo()">
+              <option value="recarga">Recarga</option>
+              <option value="desinfeccion">Desinfección</option>
+              <option value="recarga_desinfeccion">Recarga + desinfección</option>
+            </select>
+          </div>
+          <div class="field"><label class="field-label">Cantidad recibida</label><input type="number" id="enc-cantidad" min="1" value="1" oninput="actualizarNotaPrecioEncargo()"></div>
+          <div class="field"><label class="field-label">Nota (opcional)</label><input type="text" id="enc-nota" placeholder="Ej: botellones azules, tapa roja"></div>
+          <p id="enc-precio-nota" style="font-size:11.5px;color:var(--text-3);margin:0 0 12px"></p>
+          <button class="primary" style="width:100%" onclick="recibirEncargo()">Registrar recepción</button>
+          <p style="font-size:11.5px;color:var(--text-3);margin:10px 0 0;line-height:1.5">Al recibir no se cobra nada. El cobro se registra al entregar y solo por los botellones que realmente salgan.</p>
+        </div>
+        <div class="card">
+          <p class="section-title">Pendientes por entregar</p>
+          <div id="encargos-lista"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- INVENTARIO -->
+    <div class="view" id="view-inventario">
+      <h1>Inventario</h1>
+      <p class="subtitle">Existencias de todos los productos y bitácora con fecha y hora de cada movimiento</p>
+      <div class="tabs no-print">
+        <button class="tab-btn active" id="inv-tab-existencias" onclick="cambiarTabInventario('existencias')">Existencias</button>
+        <button class="tab-btn" id="inv-tab-bitacora" onclick="cambiarTabInventario('bitacora')">Bitácora (calendario)</button>
+      </div>
+
+      <div id="inv-panel-existencias">
+        <div class="inv-layout">
+          <div class="card">
+            <p class="section-title">Registrar movimiento</p>
+            <div class="field"><label class="field-label">Producto</label><select id="inv-producto"></select></div>
+            <div class="field"><label class="field-label">Tipo de movimiento</label>
+              <select id="inv-tipo">
+                <option value="entrada">Entrada (compra o producción)</option>
+                <option value="ajuste_mas">Ajuste — sumar</option>
+                <option value="ajuste_menos">Ajuste — restar</option>
+                <option value="merma">Merma / dañado</option>
+              </select>
+            </div>
+            <div class="field"><label class="field-label">Cantidad</label><input type="number" id="inv-cantidad" min="1" value="10"></div>
+            <div class="field"><label class="field-label">Nota (opcional)</label><input type="text" id="inv-nota" placeholder="Ej: compra a proveedor Ramírez"></div>
+            <button class="primary" style="width:100%" onclick="registrarMovimientoInventario()">Registrar</button>
+            <p style="font-size:11.5px;color:var(--text-3);margin:10px 0 0;line-height:1.5">Todo movimiento queda guardado con la fecha y la hora exacta. Las salidas por venta se registran solas desde el punto de venta.</p>
+          </div>
+          <div class="card">
+            <div class="top-actions">
+              <p class="section-title" style="margin:0">Existencias actuales</p>
+              <button class="ghost no-print" onclick="descargarInventarioCSV()">⬇ Bitácora CSV</button>
+            </div>
+            <table id="inv-tabla"><thead><tr><th>Producto</th><th style="text-align:right">Entradas</th><th style="text-align:right">Salidas</th><th style="text-align:right">Existencia</th></tr></thead><tbody></tbody></table>
+            <p style="font-size:11.5px;color:var(--text-3);margin:12px 0 0">Solo aparecen los productos marcados como “lleva control de stock” en Administrador.</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="inv-panel-bitacora" style="display:none">
+        <div class="rep-layout">
+          <div class="card no-print">
+            <p class="section-title">Calendario — elige el día</p>
+            <div id="inv-calendario"></div>
+            <div class="divider"></div>
+            <div class="field" style="margin-bottom:0"><label class="field-label">Filtrar por producto</label><select id="inv-filtro-producto" onchange="renderInventarioView()"></select></div>
+          </div>
+          <div class="card" id="inv-dia-detalle"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GASTOS -->
+    <div class="view" id="view-gastos">
+      <h1>Gastos</h1>
+      <p class="subtitle">Todo lo que sale del negocio</p>
+      <div class="two-col">
+        <div class="card">
+          <p class="section-title">Nuevo gasto</p>
+          <div class="field"><label class="field-label">Categoría</label>
+            <select id="gasto-categoria">
+              <option value="servicios">Servicios</option>
+              <option value="operacion">Operación</option>
+              <option value="mantenimiento">Mantenimiento</option>
+              <option value="equipos">Equipos</option>
+              <option value="otros">Otros</option>
+            </select>
+          </div>
+          <div class="field"><label class="field-label">Descripción</label><input type="text" id="gasto-desc" placeholder="Ej: Bolsas de hielo"></div>
+          <div class="field"><label class="field-label">Monto (Bs)</label><input type="number" id="gasto-monto" min="0" placeholder="0"></div>
+          <button class="primary" style="width:100%" onclick="registrarGasto()">Registrar gasto</button>
+        </div>
+        <div class="card">
+          <p class="section-title">Historial de gastos</p>
+          <table id="gastos-tabla"><thead><tr><th>Descripción</th><th>Categoría</th><th style="text-align:right">Monto</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- REPORTES -->
+    <div class="view" id="view-reportes">
+      <div class="top-actions">
+        <div>
+          <h1>Reportes</h1>
+          <p class="subtitle" style="margin-bottom:0">Cuenta diaria y mensual con historial completo — nada se borra al cambiar de día</p>
+        </div>
+        <button class="ghost no-print" onclick="descargarRespaldoCSV()">⬇ Respaldo CSV</button>
+      </div>
+      <div class="tabs no-print">
+        <button class="tab-btn active" id="rep-tab-diario" onclick="cambiarTabReporte('diario')">Cuenta diaria</button>
+        <button class="tab-btn" id="rep-tab-mensual" onclick="cambiarTabReporte('mensual')">Cuenta mensual</button>
+      </div>
+      <div id="rep-panel-diario">
+        <div class="rep-layout">
+          <div class="card no-print">
+            <p class="section-title">Calendario — elige el día</p>
+            <div id="rep-calendario"></div>
+          </div>
+          <div class="card" id="rep-dia-detalle"></div>
+        </div>
+      </div>
+      <div id="rep-panel-mensual" style="display:none">
+        <div class="rep-layout">
+          <div class="card no-print">
+            <p class="section-title">Elige el mes</p>
+            <div id="rep-selector-meses"></div>
+          </div>
+          <div class="card" id="rep-mes-detalle"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADMINISTRADOR -->
+    <div class="view" id="view-admin">
+      <h1>Administrador</h1>
+      <p class="subtitle">Acceso restringido — solo el dueño o gerente</p>
+      <div class="two-col">
+        <div class="card">
+          <p class="section-title">Catálogo y precios</p>
+          <p style="font-size:12px;color:var(--text-2);margin:0 0 12px;line-height:1.5">Precios en USD. Marca <strong>Stock</strong> en lo que sea producto físico (se descuenta al vender) y déjalo sin marcar en los servicios. Desmarca <strong>Activo</strong> para esconder algo del punto de venta sin borrar su historial.</p>
+          <div id="cat-lista"></div>
+          <p id="pr-tasa-nota" style="font-size:11.5px;color:var(--text-3);margin:10px 0 8px"></p>
+          <div style="display:flex;gap:8px;margin:0 0 12px">
+            <input type="number" id="pr-tasa-manual" placeholder="Ej: 220.50" step="0.01" min="0" style="flex:1;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px" onkeydown="if(event.key==='Enter'){event.preventDefault();guardarTasaManual();}">
+            <button type="button" style="padding:0 16px;background:#0f172a;color:#fff;border:none;border-radius:8px;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap" onclick="guardarTasaManual()">Guardar tasa</button>
+          </div>
+          <button class="primary" style="width:100%" onclick="guardarCatalogo()">Guardar catálogo y precios</button>
+          <div class="divider"></div>
+          <div id="cat-nuevo-wrap">
+          <p class="section-title">Agregar producto nuevo</p>
+          <div class="field"><label class="field-label">Nombre</label><input type="text" id="cat-nuevo-nombre" placeholder="Ej: Botellón nuevo 20 litro"></div>
+          <div style="display:flex;gap:8px">
+            <div class="field" style="flex:1"><label class="field-label">Precio (USD)</label><input type="number" step="0.01" id="cat-nuevo-precio" min="0" placeholder="0.00"></div>
+            <div class="field" style="flex:1"><label class="field-label">Categoría</label>
+              <select id="cat-nuevo-cat">
+                <option value="botellon">Botellones</option>
+                <option value="pote">Potes</option>
+                <option value="accesorio">Accesorios</option>
+                <option value="hielo">Hielo</option>
+                <option value="servicio">Servicio</option>
+              </select>
+            </div>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-2);margin-bottom:12px"><input type="checkbox" id="cat-nuevo-stock" checked style="width:auto;margin:0"> Lleva control de stock</label>
+          <button class="ghost" style="width:100%" onclick="agregarProductoCatalogo()">+ Agregar al catálogo</button>
+          </div>
+          <div class="divider"></div>
+          <div class="field" style="margin-bottom:8px"><label class="field-label">Nombre del negocio</label><input type="text" id="pr-nombre-negocio" placeholder="Aparece en los comprobantes de crédito"></div>
+          <button class="ghost" style="width:100%" onclick="guardarNombreNegocio()">Guardar nombre</button>
+        </div>
+        <div class="card">
+          <p class="section-title">Clave de administrador</p>
+          <p style="font-size:12.5px;color:var(--text-2);margin:0 0 14px">Esta clave protege el inventario y los precios para que los trabajadores no puedan modificarlos.</p>
+          <div class="field"><label class="field-label">Nueva clave</label><input type="text" id="admin-nueva-clave" placeholder="Mínimo 4 dígitos"></div>
+          <button class="ghost" style="width:100%;margin-bottom:16px" onclick="cambiarPin()">Cambiar clave</button>
+          <div class="divider"></div>
+          <button class="ghost" style="width:100%;color:var(--red-600)" onclick="cerrarSesionAdmin()">Cerrar sesión de administrador</button>
+          <div class="divider"></div>
+          <p class="section-title" style="margin-bottom:8px">Licencia de este negocio</p>
+          <p style="font-size:12px;color:var(--text-3);margin:0 0 4px">Cuenta: <strong id="admin-cuenta-usuario" style="color:var(--text-2)"></strong></p>
+          <p style="font-size:11.5px;color:var(--text-3);margin:0 0 4px">Código de negocio (para tu proveedor):</p>
+          <div style="font-family:monospace;font-size:13px;font-weight:700;letter-spacing:.5px;background:var(--bg);padding:9px;border-radius:8px;color:var(--text);word-break:break-all" id="admin-codigo-negocio"></div>
+          <div id="admin-licencia-estado" style="margin-top:12px"></div>
+          <div class="divider"></div>
+          <p class="section-title" style="margin-bottom:8px">Contraseña de la cuenta</p>
+          <p style="font-size:11.5px;color:var(--text-3);margin:0 0 10px">Para entrar como "<strong id="admin-cuenta-usuario-2" style="color:var(--text-2)"></strong>" en este u otro dispositivo. Si la olvidan, solo tu proveedor puede restablecerla.</p>
+          <div class="field"><label class="field-label">Nueva contraseña</label><input type="password" id="cuenta-nueva-clave" placeholder="Mínimo 6 caracteres" autocomplete="new-password"></div>
+          <div class="field"><label class="field-label">Confirmar contraseña</label><input type="password" id="cuenta-confirmar-clave" placeholder="Repite la contraseña" autocomplete="new-password"></div>
+          <button class="ghost" style="width:100%" onclick="cambiarContrasenaCuenta()">Cambiar contraseña</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-cliente">
+  <div class="modal">
+    <h3 id="modal-cliente-titulo">Nuevo cliente</h3>
+    <div class="field"><label class="field-label">Nombre</label><input type="text" id="nc-nombre"></div>
+    <div class="field"><label class="field-label">Teléfono</label><input type="text" id="nc-telefono"></div>
+    <div class="field"><label class="field-label">Tipo</label>
+      <select id="nc-tipo"><option value="residencial">Residencial</option><option value="empresa">Empresa</option><option value="restaurante">Restaurante</option></select>
+    </div>
+    <div class="field"><label class="field-label">Forma de pago</label>
+      <select id="nc-forma-pago" onchange="toggleCicloPagoField()">
+        <option value="contado">Contado</option>
+        <option value="credito">Crédito</option>
+      </select>
+    </div>
+    <div class="field" id="nc-ciclo-wrap" style="display:none">
+      <label class="field-label">Ciclo de pago</label>
+      <select id="nc-ciclo-pago">
+        <option value="quincenal">Quincenal (cada 15 días)</option>
+        <option value="mensual">Mensual (cada 30 días)</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('modal-cliente')">Cancelar</button>
+      <button class="primary" id="modal-cliente-btn" onclick="guardarCliente()">Crear</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-pin">
+  <div class="modal">
+    <h3>Acceso de administrador</h3>
+    <p style="font-size:12.5px;color:var(--text-2);margin:-10px 0 14px">Esta sección solo la debe usar el dueño o gerente.</p>
+    <div class="field"><label class="field-label">Clave</label><input type="password" id="pin-input" autocomplete="off"></div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('modal-pin')">Cancelar</button>
+      <button class="primary" onclick="verificarPin()">Entrar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-comprobante">
+  <div class="modal" style="width:440px;max-width:92vw">
+    <div id="comprobante-contenido" style="margin-bottom:18px"></div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('modal-comprobante')">Cerrar</button>
+      <button class="primary" onclick="imprimirComprobante()">Imprimir / Guardar PDF</button>
+    </div>
+  </div>
+</div>
+
+
+<button id="voz-fab" class="no-print" onclick="vozAbrir()" aria-label="Registrar por voz" title="Registrar por voz">&#127908;</button>
+
+<div class="modal-overlay" id="modal-voz">
+  <div class="modal">
+    <h3 style="margin-bottom:4px">Registrar hablando</h3>
+    <p style="font-size:12.5px;color:var(--text-2);margin:0 0 14px">Di la operación como se la dirías a un ayudante. Nada se guarda hasta que revises y confirmes.</p>
+    <div class="voz-estado" id="voz-estado"><span class="punto"></span><span id="voz-estado-txt">Listo</span></div>
+    <div class="voz-texto" id="voz-texto">&mdash;</div>
+    <div id="voz-cuerpo"></div>
+    <p class="voz-ayuda" id="voz-ayuda">
+      Ejemplos: <code>tres recargas de Carlos P&eacute;rez</code> &middot;
+      <code>dos bolsas de hielo</code> &middot;
+      <code>cinco recargas de la panader&iacute;a a cr&eacute;dito</code> &middot;
+      <code>recib&iacute; ocho botellones de Carlos para recargar</code>
+    </p>
+    <div class="modal-actions">
+      <button class="ghost" onclick="vozCerrar()">Cancelar</button>
+      <button class="ghost" id="voz-btn-repetir" onclick="vozEscuchar()">&#127908; Dictar otra vez</button>
+      <button class="primary" id="voz-btn-guardar" onclick="vozGuardar()" style="display:none">Registrar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/01-estado-catalogo.js"></script>
+<script src="js/02-licencia-tasa.js"></script>
+<script src="js/03-carga-inicial.js"></script>
+<script src="js/04-supabase-config.js"></script>
+<script src="js/05-cuenta-login.js"></script>
+<script src="js/06-guardado-sincronizacion.js"></script>
+<script src="js/07-creditos-comprobantes.js"></script>
+<script src="js/08-calculos.js"></script>
+<script src="js/09-navegacion.js"></script>
+<script src="js/10-inicio.js"></script>
+<script src="js/11-punto-de-venta.js"></script>
+<script src="js/12-clientes.js"></script>
+<script src="js/13-creditos-vista.js"></script>
+<script src="js/14-botellones-en-planta.js"></script>
+<script src="js/15-inventario.js"></script>
+<script src="js/16-gastos.js"></script>
+<script src="js/17-reportes.js"></script>
+<script src="js/18-administrador.js"></script>
+<script src="js/19-sesion.js"></script>
+<script src="js/20-voz.js"></script>
+<script src="js/99-arranque.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# Sitio estático: no hay nada que compilar, solo se publica la carpeta public.
+[build]
+  publish = "public"
+  command = ""

@@ -1,0 +1,16 @@
+# Material privado: estructura de la base e instrucciones internas
+_privado/
+_publicado/
+*.sql
+
+# Respaldos y exportaciones con datos de clientes
+*.csv
+respaldo*.zip
+
+# Claves y archivos locales
+.env*
+*.keystore
+.netlify/
+node_modules/
+Thumbs.db
+.DS_Store
