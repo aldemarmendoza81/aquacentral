@@ -1,9 +1,21 @@
+// Lee un valor. Devuelve null SOLO si de verdad no existe; si la lectura falla
+// (sin internet, base caída) lanza el error. Quien vaya a escribir según lo que
+// leyó debe usar esta: confundir "falló" con "no hay datos" hacía que un corte
+// al abrir guardara valores de fábrica encima de los datos del negocio.
+async function leerValor(key){
+  const { data, error } = await db.from('app_data').select('value').eq('key', key).maybeSingle();
+  if(error) throw error;
+  return data ? data.value : null;
+}
+// Lectura tolerante, solo para mostrar: si falla, devuelve null.
 async function safeGet(key){
-  try{
-    const { data, error } = await db.from('app_data').select('value').eq('key', key).maybeSingle();
-    if(error || !data) return null;
-    return data.value;
-  }catch(e){ return null; }
+  try{ return await leerValor(key); }catch(e){ return null; }
+}
+// Crea un valor que todavía no existe. Nunca reemplaza uno guardado: si la fila
+// ya existe, la base rechaza la inserción y se lanza el error.
+async function crearInicial(key, value){
+  const { error } = await db.from('app_data').insert({ key, value, owner_id: TENANT_ID, updated_at: new Date().toISOString() });
+  if(error) throw error;
 }
 async function save(key, value){
   try{
@@ -92,7 +104,7 @@ async function eliminarRegistro(key, id){
 // registra el empleado sin tener que recargar la página.
 let refrescando = false;
 async function refrescarDatos(){
-  if(refrescando || guardandoAhora || !TENANT_ID) return;
+  if(refrescando || guardandoAhora || !TENANT_ID || !datosCargados) return;
   if(document.querySelector('.modal-overlay.show')) return;
   const act = document.activeElement;
   if(act && ['INPUT','SELECT','TEXTAREA'].includes(act.tagName)) return;
@@ -126,8 +138,10 @@ function seedClientes(){
   ];
 }
 
+// Borra TODO lo del negocio, así que exige la clave de administrador.
+function pedirBorrarDatos(){ requiereAdmin(resetAll); }
 async function resetAll(){
-  if(!confirm('Esto borrará todos los datos de prueba. ¿Continuar?')) return;
+  if(!confirm('Esto borrará TODOS los datos de este negocio: clientes, ventas, créditos, botellones, inventario y gastos. No se puede deshacer. ¿Continuar?')) return;
   clientes=seedClientes(); ventas=[]; encargos=[]; movHielo=[]; movBotellones=[]; gastos=[]; pagosCredito=[]; movInv=[];
   await Promise.all([
     save(tk('clientes'),clientes), save(tk('ventas'),ventas), save(tk('encargos'),encargos),

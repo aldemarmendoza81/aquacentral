@@ -8,6 +8,7 @@ let TENANT_ID = null;       // id de la cuenta del negocio (auth.uid())
 let CUENTA_USUARIO = null;  // nombre de usuario visible (sin el dominio falso)
 let CUENTA_CREADA = null;   // fecha de creación de la cuenta
 let licenciaActiva = false;
+let licenciaSinConsultar = false; // true si no se pudo preguntar a la base
 let LIC_VENCE = null;       // fecha de vencimiento de la licencia (null = sin vencimiento)
 let DIAS_PRUEBA = 0;        // días de prueba restantes, calculados en el servidor
 // La licencia se decide en Supabase (tabla licencias + función estado_licencia).
@@ -15,14 +16,20 @@ let DIAS_PRUEBA = 0;        // días de prueba restantes, calculados en el servi
 // bloquea el guardado si la prueba venció y no hay licencia vigente.
 async function cargarEstadoLicencia(){
   try{
-    const { data, error } = await db.rpc('estado_licencia');
+    let { data, error } = await db.rpc('estado_licencia');
+    if(error){   // un corte de un instante: se intenta una vez más
+      await new Promise(r=>setTimeout(r, 1000));
+      ({ data, error } = await db.rpc('estado_licencia'));
+    }
     if(error) throw error;
+    licenciaSinConsultar = false;
     licenciaActiva = !!(data && data.licencia_activa);
     LIC_VENCE = data ? data.vence : null;
     DIAS_PRUEBA = data ? (data.dias_prueba_restantes||0) : 0;
   }catch(e){
     console.error('No se pudo consultar la licencia', e);
     licenciaActiva = false;
+    licenciaSinConsultar = true;
     const dias = CUENTA_CREADA ? Math.floor((Date.now() - new Date(CUENTA_CREADA).getTime()) / 86400000) : 0;
     DIAS_PRUEBA = Math.max(15 - dias, 0);
   }
@@ -61,8 +68,11 @@ function fmtUsd(n){
 // valor y no lo pisa con la API — antes se sobreescribía siempre, por eso la
 // tasa manual "no se guardaba" en la práctica.
 async function cargarTasaBcv(){
+  let puedeGuardar = !!TENANT_ID;
   if(TENANT_ID){
-    const cache = await safeGet(tk('tasa_bcv_cache'));
+    let cache = null;
+    // Si no se pudo leer, puede haber una tasa manual guardada: no se pisa.
+    try{ cache = await leerValor(tk('tasa_bcv_cache')); }catch(e){ puedeGuardar = false; }
     if(cache && cache.valor && cache.manual && cache.fecha === hoyISO()){
       TASA_BCV = cache.valor;
       TASA_BCV_ES_MANUAL = true;
@@ -78,7 +88,7 @@ async function cargarTasaBcv(){
       TASA_BCV = data.promedio;
       TASA_BCV_ES_MANUAL = false;
       TASA_BCV_FECHA = hoyISO();
-      if(TENANT_ID) await save(tk('tasa_bcv_cache'), { valor: TASA_BCV, fecha: TASA_BCV_FECHA, manual:false });
+      if(puedeGuardar) await save(tk('tasa_bcv_cache'), { valor: TASA_BCV, fecha: TASA_BCV_FECHA, manual:false });
     }
   }catch(e){
     console.error('No se pudo obtener la tasa BCV', e);

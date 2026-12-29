@@ -24,6 +24,8 @@ async function iniciar(){
   CUENTA_CREADA = user.created_at;
   await cargarEstadoLicencia();
   if(!licenciaActiva && DIAS_PRUEBA <= 0){
+    // Sin respuesta de la base no se puede decir que la licencia venció.
+    if(licenciaSinConsultar){ mostrarPantallaErrorConexion(); return; }
     mostrarPantallaBloqueo();
     return;
   }

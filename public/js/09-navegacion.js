@@ -4,6 +4,8 @@ document.querySelectorAll('nav button').forEach(btn=>{
     const vista = btn.dataset.view;
     if(VISTAS_PROTEGIDAS.includes(vista) && !adminUnlocked){
       vistaPendiente = vista;
+      accionPendiente = null;   // descarta una acción cancelada antes
+      cerrarMenu();             // en teléfono el menú tapaba esta ventana
       document.getElementById('pin-input').value='';
       openModal('modal-pin');
       return;
@@ -36,10 +38,14 @@ function irAVista(vista){
 function requiereAdmin(accion){
   if(adminUnlocked){ accion(); return; }
   accionPendiente = accion;
+  vistaPendiente = null;
+  cerrarMenu();
   document.getElementById('pin-input').value='';
   openModal('modal-pin');
 }
 function verificarPin(){
+  // Hasta leer los datos no se conoce la clave real del negocio.
+  if(!datosCargados){ showToast('Cargando los datos. Intenta de nuevo en unos segundos'); return; }
   const val = document.getElementById('pin-input').value.trim();
   if(val === adminPin){
     adminUnlocked = true;
